@@ -586,31 +586,34 @@ setIsLoading(true);
 try {
 
 const response = await fetch(
-"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyBmqf7OzLPr0hCoeRYg0E_8y0qd1-kYSRE",
+
+`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=SUA_API_KEY`,
+
 {
+
 method:"POST",
+
 headers:{
 "Content-Type":"application/json"
 },
+
 body: JSON.stringify({
 
 contents:[{
 
 parts:[{
 
-text: `Você é especialista em vendas.
+text: `Você é especialista em relacionamento com clientes.
 
 Cliente:
 
 Nome:${contact.name}
 
-Histórico:
-
 Orçamentos:${JSON.stringify(budgets)}
 
 Empréstimos:${JSON.stringify(loans)}
 
-Crie mensagem curta whatsapp personalizada.`
+Crie uma mensagem curta para WhatsApp personalizada.`
 
 }]
 
@@ -622,15 +625,18 @@ Crie mensagem curta whatsapp personalizada.`
 
 const data = await response.json();
 
-const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+console.log("Resposta IA:",data);
 
-setGeneratedMsg(text || "Erro IA.");
+const text =
+data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
-} catch(e){
+setGeneratedMsg(text || "IA não respondeu.");
 
-console.log(e);
+}catch(error){
 
-setGeneratedMsg("Erro IA");
+console.log(error);
+
+setGeneratedMsg("Erro ao gerar IA.");
 
 }
 
