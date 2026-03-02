@@ -585,9 +585,23 @@ setIsLoading(true);
 
 try {
 
+const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
+
+if(!API_KEY){
+
+console.log("API KEY não encontrada");
+
+setGeneratedMsg("Erro: API KEY não configurada.");
+
+setIsLoading(false);
+
+return;
+
+}
+
 const response = await fetch(
 
-`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=SUA_API_KEY`,
+`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`,
 
 {
 
@@ -603,17 +617,32 @@ contents:[{
 
 parts:[{
 
-text: `Você é especialista em relacionamento com clientes.
+text: `Você é um especialista CEO em relacionamento com clientes.
+
+Crie UMA mensagem profissional de WhatsApp.
+
+REGRAS:
+
+- curta
+- direta
+- natural
+- sem emoji exagerado
+- sem texto robótico
+- linguagem comercial brasileira.
 
 Cliente:
 
-Nome:${contact.name}
+Nome: ${contact.name}
 
-Orçamentos:${JSON.stringify(budgets)}
+Orçamentos:
 
-Empréstimos:${JSON.stringify(loans)}
+${JSON.stringify(budgets.slice(0,3))}
 
-Crie uma mensagem curta para WhatsApp personalizada.`
+Empréstimos:
+
+${JSON.stringify(loans.slice(0,3))}
+
+Crie a mensagem personalizada.`
 
 }]
 
@@ -623,18 +652,51 @@ Crie uma mensagem curta para WhatsApp personalizada.`
 
 });
 
+
+// =====================
+// ERRO API GOOGLE
+// =====================
+
+if(!response.ok){
+
+const erro = await response.text();
+
+console.log("Erro Gemini:",erro);
+
+setGeneratedMsg("Erro Gemini API.");
+
+setIsLoading(false);
+
+return;
+
+}
+
 const data = await response.json();
 
 console.log("Resposta IA:",data);
 
-const text =
-data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
-setGeneratedMsg(text || "IA não respondeu.");
+// =====================
+// LEITURA SEGURA
+// =====================
+
+const text =
+
+data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+
+if(!text){
+
+setGeneratedMsg("IA não retornou mensagem.");
+
+}else{
+
+setGeneratedMsg(text);
+
+}
 
 }catch(error){
 
-console.log(error);
+console.log("Erro:",error);
 
 setGeneratedMsg("Erro ao gerar IA.");
 
