@@ -585,26 +585,9 @@ setIsLoading(true);
 
 try {
 
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
-
-if(!API_KEY){
-
-console.log("API KEY não encontrada");
-
-setGeneratedMsg("Erro: API KEY não configurada.");
-
-setIsLoading(false);
-
-return;
-
-}
-
 const response = await fetch(
-
-`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${API_KEY}`,
-
+"https://metacash-backend.onrender.com/api/insight",
 {
-
 method:"POST",
 
 headers:{
@@ -613,90 +596,29 @@ headers:{
 
 body: JSON.stringify({
 
-contents:[{
-
-parts:[{
-
-text: `Você é um especialista CEO em relacionamento com clientes.
-
-Crie UMA mensagem profissional de WhatsApp.
-
-REGRAS:
-
-- curta
-- direta
-- natural
-- sem emoji exagerado
-- sem texto robótico
-- linguagem comercial brasileira.
-
-Cliente:
-
-Nome: ${contact.name}
-
-Orçamentos:
-
-${JSON.stringify(budgets.slice(0,3))}
-
-Empréstimos:
-
-${JSON.stringify(loans.slice(0,3))}
-
-Crie a mensagem personalizada.`
-
-}]
-
-}]
+contact,
+budgets,
+loans
 
 })
 
 });
 
-
-// =====================
-// ERRO API GOOGLE
-// =====================
-
-if(!response.ok){
-
-const erro = await response.text();
-
-console.log("Erro Gemini:",erro);
-
-setGeneratedMsg("Erro Gemini API.");
-
-setIsLoading(false);
-
-return;
-
-}
-
 const data = await response.json();
 
 console.log("Resposta IA:",data);
 
+setGeneratedMsg(
 
-// =====================
-// LEITURA SEGURA
-// =====================
+`${data.result}
 
-const text =
+Score financeiro: ${data.score}/100
+Risco: ${data.risco}`
 
-data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-
-if(!text){
-
-setGeneratedMsg("IA não retornou mensagem.");
-
-}else{
-
-setGeneratedMsg(text);
-
-}
-
+);
 }catch(error){
 
-console.log("Erro:",error);
+console.log(error);
 
 setGeneratedMsg("Erro ao gerar IA.");
 
@@ -704,8 +626,7 @@ setGeneratedMsg("Erro ao gerar IA.");
 
 setIsLoading(false);
 
-};
-  return (
+};  return (
     <div className="p-6 h-full flex flex-col bg-slate-950 fixed inset-0 z-[100] pb-24">
       <div className="flex justify-between items-center mb-8 shrink-0">
         <button onClick={onBack} className="bg-slate-900 p-3 rounded-2xl text-slate-500 active:scale-90 transition-transform"><X size={20}/></button>
