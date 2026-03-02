@@ -17,6 +17,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { jsPDF } from 'jspdf';
 import { format, addMonths, subMonths, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorker from "pdfjs-dist/build/pdf.worker?url";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import { HfInference } from "@huggingface/inference";
 import { 
   Transaction, Budget, UserSettings, TransactionType, Loan, 
@@ -204,43 +208,43 @@ const LoginScreen: React.FC = () => {
 };
 const AppContent: React.FC<{ currentUser: string; onLogout: () => void }> = ({ currentUser, onLogout }) => {
   const [activeScreen, setActiveScreen] = useState('dashboard');
-const [prompt,setPrompt] = useState("");
-const [insight,setInsight] = useState("");
-const [loadingAI,setLoadingAI] = useState(false);
+
+const [prompt, setPrompt] = useState("");
+const [insight, setInsight] = useState("");
+const [loadingAI, setLoadingAI] = useState(false);
+
 const gerarInsight = async () => {
 
-setLoadingAI(true);
+  setLoadingAI(true);
 
-try{
+  try {
 
-const res = await fetch("https://meuapp-api.vercel.app/api/insight",{
+    const res = await fetch(
+      "https://metacash-backend.onrender.com/api/insight",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          prompt
+        })
+      }
+    );
 
-method:"POST",
+    const data = await res.json();
 
-headers:{
-"Content-Type":"application/json"
-},
+    setInsight(data.result || "Sem resposta da IA");
 
-body: JSON.stringify({
-prompt
-})
+  } catch (e) {
 
-});
+    console.log("Erro IA:", e);
+    setInsight("Erro ao gerar insight.");
 
-const data = await res.json();
+  }
 
-setInsight(data.result);
-
-}catch(e){
-
-console.log(e);
-
-}
-
-setLoadingAI(false);
-
+  setLoadingAI(false);
 };
-
   const [userData, setUserData] = useState<UserData>(() => {
     const users = loadUsers();
     return users[currentUser]?.data || getInitialUserData();
@@ -251,53 +255,6 @@ setLoadingAI(false);
  useEffect(() => {
   const unsubscribe = onAuthStateChanged(auth, (user) => {
   });
-const gerarInsight = async () => {
-
-if(!prompt.trim()){
-
-alert("Digite algo para IA");
-
-return;
-
-}
-
-setLoadingAI(true);
-
-try{
-
-const resposta = await fetch(
-"https://meuapp-api.vercel.app/api/insight",
-{
-
-method:"POST",
-
-headers:{
-"Content-Type":"application/json"
-},
-
-body:JSON.stringify({
-
-prompt
-
-})
-
-}
-
-);
-
-const data = await resposta.json();
-
-setInsight(data.text);
-
-}catch{
-
-setInsight("Erro ao gerar insight");
-
-}
-
-setLoadingAI(false);
-
-};
 
 
   return () => unsubscribe();
@@ -622,44 +579,64 @@ const CRMContactDetail = ({ contactId, onBack }: any) => {
 
   if (!contact) return null;
 
-  const generateAiMessage = async () => {
-    setIsLoading(true);
-  const ai = new HfInference(apiKey);
-    const linkedBudgets = budgets.filter(b => b.cpfNormalized === contact.cpfNormalized || b.clientName === contact.name);
-    const linkedLoans = loans.filter(l => l.cpfNormalized === contact.cpfNormalized || l.clientName === contact.name);
+const generateAiMessage = async () => {
 
-    const lastLoan = linkedLoans.sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime())[0];
-    const lastAcceptedBudget = linkedBudgets.filter(b => b.status === 'ACCEPTED').sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
-    const lastPendingBudget = linkedBudgets.filter(b => b.status === 'PENDING').sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
+setIsLoading(true);
 
-    let contextInfo = '';
-    if (lastLoan) {
-      contextInfo = `O cliente, ${contact.name}, já é nosso parceiro e possui um contrato de empréstimo. A mensagem deve ser de relacionamento, agradecendo a confiança e perguntando se está tudo certo ou se precisa de algum suporte financeiro.`;
-    } else if (lastAcceptedBudget) {
-      const serviceDescription = lastAcceptedBudget.items[0]?.description || 'nossos serviços';
-      contextInfo = `O cliente, ${contact.name}, já realizou o serviço de "${serviceDescription}" conosco. A mensagem deve agradecer pela preferência, perguntar se ficou satisfeito e se podemos ajudar com algo novo.`;
-    } else if (lastPendingBudget) {
-      const serviceDescription = lastPendingBudget.items[0]?.description || 'nossos serviços';
-      contextInfo = `Este contato, ${contact.name}, solicitou um orçamento para "${serviceDescription}" que ainda está pendente. A mensagem deve ser um follow-up amigável, para saber se ele analisou a proposta e se tem alguma dúvida.`;
-    } else {
-      contextInfo = `Este é um novo contato, ${contact.name}, sem histórico conosco. A mensagem deve ser uma apresentação breve e cordial da ${settings.companyName}, perguntando como podemos ajudá-lo hoje.`;
-    }
+try {
 
-    const finalPrompt = `Você é um especialista em relacionamento com o cliente. Sua tarefa é criar a melhor mensagem de WhatsApp possível, curta e direta, pronta para ser enviada para ${contact.name}. Não inclua saudações iniciais (como "Olá,"). Não ofereça múltiplas opções de texto. Gere apenas a mensagem final. Use o seguinte contexto para criar a mensagem: ${contextInfo}`;
+const response = await fetch(
+"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyBmqf7OzLPr0hCoeRYg0E_8y0qd1-kYSRE",
+{
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body: JSON.stringify({
 
-    try {
-      const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
-        contents: finalPrompt,
-      });
-      setGeneratedMsg(response.text || 'Falha ao gerar mensagem.');
-    } catch (e) {
-      setGeneratedMsg('Erro na IA.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+contents:[{
 
+parts:[{
+
+text: `Você é especialista em vendas.
+
+Cliente:
+
+Nome:${contact.name}
+
+Histórico:
+
+Orçamentos:${JSON.stringify(budgets)}
+
+Empréstimos:${JSON.stringify(loans)}
+
+Crie mensagem curta whatsapp personalizada.`
+
+}]
+
+}]
+
+})
+
+});
+
+const data = await response.json();
+
+const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+setGeneratedMsg(text || "Erro IA.");
+
+} catch(e){
+
+console.log(e);
+
+setGeneratedMsg("Erro IA");
+
+}
+
+setIsLoading(false);
+
+};
   return (
     <div className="p-6 h-full flex flex-col bg-slate-950 fixed inset-0 z-[100] pb-24">
       <div className="flex justify-between items-center mb-8 shrink-0">
@@ -745,86 +722,61 @@ const CRMContactDetail = ({ contactId, onBack }: any) => {
 
 // --- Dashboard ---
 const Dashboard = () => {
-  const context = useContext(AppContext)!;
+
+const context = useContext(AppContext)!;
+
 const [insight,setInsight] = useState("");
 const [loadingInsight,setLoadingInsight] = useState(false);
 
-  const totalIncome = context.transactions.reduce((acc, t) => t.type === 'INCOME' ? acc + t.amount : acc, 0);
-  const totalExpense = context.transactions.reduce((acc, t) => t.type === 'EXPENSE' ? acc + t.amount : acc, 0);
-  const balance = totalIncome - totalExpense;
-  const progress = context.settings.monthlyGoal > 0 ? (totalIncome / context.settings.monthlyGoal) * 100 : 0;
+const totalIncome = context.transactions.reduce(
+(acc,t)=> t.type === "INCOME" ? acc + t.amount : acc,
+0
+);
 
-const generateInsight = async () => {
-  setLoadingInsight(true);
+const totalExpense = context.transactions.reduce(
+(acc,t)=> t.type === "EXPENSE" ? acc + t.amount : acc,
+0
+);
 
-  try {
-    const prompt = `Você é um CFO experiente. Analise estes dados financeiros do negócio "${context.settings.companyName}":
-    Saldo: R$ ${balance.toLocaleString('pt-BR')}
-    Receitas: R$ ${totalIncome.toLocaleString('pt-BR')}
-    Despesas: R$ ${totalExpense.toLocaleString('pt-BR')}
-    Meta Mensal: R$ ${context.settings.monthlyGoal.toLocaleString('pt-BR')}
-    Dê um insight curto (2 frases) sobre como melhorar os resultados hoje.`;
+const balance = totalIncome - totalExpense;
 
-    // Depois (produção)
-const response = await fetch("https://meufinanceiro-backend.onrender.com/api/analisar", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ texto: finalPrompt }),
-});
+const progress =
+context.settings.monthlyGoal > 0
+? (totalIncome / context.settings.monthlyGoal) * 100
+: 0;
 
-    const data = await response.json();
-    setInsight(data.text);
 
-  } catch (e) {
-    setInsight("Erro ao gerar insight estratégico.");
-  } finally {
-    setLoadingInsight(false);
-  }
-};
-  useEffect(() => { generateInsight(); }, [context.transactions]);
+// ✅ IA MONSTRA DASHBOARD
 const gerarInsight = async () => {
 
 setLoadingInsight(true);
 
 try{
 
-const totalIncome = context.transactions
-.filter(t=>t.type==="INCOME")
-.reduce((a,b)=>a+b.amount,0);
+const response = await fetch(
 
-const totalExpense = context.transactions
-.filter(t=>t.type==="EXPENSE")
-.reduce((a,b)=>a+b.amount,0);
+"https://metacash-backend.onrender.com/api/insight",
 
-const balance = totalIncome-totalExpense;
-
-const prompt = `Você é um CFO especialista.
-
-Empresa: ${context.settings.companyName}
-
-Saldo atual: ${balance}
-
-Receitas: ${totalIncome}
-
-Despesas: ${totalExpense}
-
-Dê 2 dicas rápidas financeiras.`;
-
-
-const resposta = await fetch(
-"https://meuapp-api.vercel.app/api/insight",
 {
 
 method:"POST",
 
 headers:{
 "Content-Type":"application/json"
-
 },
 
 body:JSON.stringify({
 
-prompt
+transactions:context.transactions,
+budgets:context.budgets,
+loans:context.loans,
+contacts:context.contacts,
+activities:context.activities,
+settings:context.settings,
+
+totalIncome,
+totalExpense,
+balance
 
 })
 
@@ -832,24 +784,30 @@ prompt
 
 );
 
-const data = await resposta.json();
+const data = await response.json();
 
-setInsight(data.text);
+setInsight(data.result || "Sem resposta da IA");
 
-}catch{
+}catch(e){
 
-setInsight("Erro ao gerar insight.");
+console.log(e);
+
+setInsight("Erro ao gerar insight estratégico.");
 
 }
 
 setLoadingInsight(false);
 
 };
+
+
+// ✅ Atualiza sozinho quando mexer nas finanças
 useEffect(()=>{
 
 gerarInsight();
 
-},[context.transactions]);
+},[context.transactions,context.budgets,context.loans]);
+
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="p-6 space-y-6">
       <header className="flex justify-between items-center">
@@ -1501,13 +1459,19 @@ const Settings = ({ onLogout }: { onLogout: () => void }) => {
 
 // --- PDF ANALYZER SCREEN ---
 const PDFAnalyzerScreen = ({ onBack }: { onBack: () => void }) => {
+const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+const handleUploadClick = () => {
+
+  fileInputRef.current?.click();
+
+};
   const [file, setFile] = useState<File | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [progressMessage, setProgressMessage] = useState('');
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = event.target.files?.[0];
@@ -1521,117 +1485,134 @@ const PDFAnalyzerScreen = ({ onBack }: { onBack: () => void }) => {
       setError('Por favor, selecione um arquivo PDF válido.');
     }
   };
+const extractPDFText = async (file: File) => {
 
-  const processPDF = async (pdfFile: File) => {
-    setIsLoading(true);
-    setError(null);
-    setAnalysisResult(null);
-    
-    try {
-      setProgressMessage('Lendo o arquivo PDF...');
-      const base64File = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(pdfFile);
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = (error) => reject(error);
-      });
-      
-      const base64Data = base64File.split(',')[1];
+const arrayBuffer = await file.arrayBuffer();
 
-      setProgressMessage('Analisando projeto com IA...');
-console.log("CHAVE:", import.meta.env.VITE_API_KEY);
-const API_KEY = import.meta.env.VITE_API_KEY;
-const textoDoPDF = base64Data;
+const pdf = await pdfjsLib.getDocument({
+data: arrayBuffer
+}).promise;
 
-     const response = await fetch(
-  "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2",
-  {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      inputs: textoDoPDF
-    })
-  }
-);
+let texto = "";
 
-const parsedResult = await aiResponse.json();
-      const prompt = `Você é um engenheiro especialista em análise de projetos elétricos e luminotécnicos. Sua tarefa é analisar o arquivo PDF fornecido e extrair os dados técnicos de forma precisa. Some todas as quantidades encontradas no documento para fornecer totais. Evite contar itens em legendas. Se um dado não for encontrado, retorne 0 para valores numéricos, ou strings/arrays vazios para outros tipos. A resposta DEVE ser um JSON válido. Extraia as seguintes informações:
-      - Iluminação: Total de metros de fita LED; Tipos de luminárias (ex: spot, plafon, pendente) e suas respectivas quantidades; Total de pontos de luz.
-      - Tomadas e Interruptores: Total de tomadas, separando TUG (Uso Geral) e TUE (Uso Específico); Total de interruptores; Menções sobre remanejamento de pontos.
-      - Distribuição Elétrica: Total de circuitos; Total de disjuntores; Carga total instalada (em W ou kW).
-      - Observações: Qualquer outra observação técnica relevante encontrada.`;
+for(let i = 1; i <= pdf.numPages; i++){
 
-    const aiResponse = await ai.textGeneration({
-  model: "mistralai/Mistral-7B-Instruct-v0.2",
-  inputs: textoDoPDF, // 👈 ESSA VÍRGULA É O SEGREDO
+const page = await pdf.getPage(i);
 
-  config: {
-    responseMimeType: "application/json",
-    responseSchema: {
-      type: Type.OBJECT,
-      properties: {
-              lighting: { type: Type.OBJECT, properties: {
-                ledStripsMeters: { type: Type.NUMBER },
-                fixtureTypes: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { name: { type: Type.STRING }, quantity: { type: Type.NUMBER } } } },
-                lightPoints: { type: Type.NUMBER }
-              }},
-              outletsAndSwitches: { type: Type.OBJECT, properties: {
-                totalOutlets: { type: Type.NUMBER },
-                tugOutlets: { type: Type.NUMBER },
-                tueOutlets: { type: Type.NUMBER },
-                switches: { type: Type.NUMBER },
-                relocations: { type: Type.STRING }
-              }},
-              electricalDistribution: { type: Type.OBJECT, properties: {
-                circuits: { type: Type.NUMBER },
-                breakers: { type: Type.NUMBER },
-                installedLoad: { type: Type.STRING }
-              }},
-              observations: { type: Type.STRING }
-            }
-          }
-        }
-      });
+const content = await page.getTextContent();
 
-     const finalResult = JSON.parse(aiResponse.generated_text || '{}');
-      setAnalysisResult(finalResult);
+const strings = content.items.map((item:any)=> item.str);
 
-    } catch (e: any) {
-      console.error(e);
-      setError('Falha ao processar o PDF com a IA. Verifique o arquivo ou tente novamente.');
-    } finally {
-      setIsLoading(false);
-      setProgressMessage('');
-    }
-  };
+texto += strings.join(" ");
 
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
+}
 
-  return (
-    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="p-6 space-y-8 pb-10">
-      <div className="flex justify-between items-center">
-        <div><h1 className="text-3xl font-black text-white tracking-tighter">Analisador de Projetos</h1><p className="text-slate-500 text-xs font-black uppercase tracking-widest">Extração Inteligente de PDF</p></div>
-        <button onClick={onBack} className="bg-slate-800 p-3 rounded-xl text-slate-400"><X size={20}/></button>
-      </div>
+return texto;
 
-      {isLoading && (
-        <div className="text-center p-10 bg-slate-900 rounded-3xl border border-slate-800">
-          <Loader2 className="mx-auto h-12 w-12 text-indigo-500 animate-spin mb-4" />
-          <p className="text-lg font-bold text-white">{progressMessage}</p>
-          <p className="text-sm text-slate-400">Isso pode levar alguns instantes...</p>
-        </div>
-      )}
+};
+
+const processPDF = async (pdfFile: File) => {
+
+setIsLoading(true);
+setError(null);
+setAnalysisResult(null);
+
+try{
+
+setProgressMessage("Extraindo texto PDF...");
+
+// ✅ EXTRAI TEXTO DO PDF
+const textoExtraido = await extractPDFText(pdfFile);
+
+console.log("ENVIANDO:", textoExtraido);
+
+setProgressMessage("Analisando com IA...");
+
+// ✅ ENVIA PRO BACKEND RENDER
+const response = await fetch(
+"https://metacash-backend.onrender.com/api/analisar",
+{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body: JSON.stringify({
+
+texto: textoExtraido
+
+})
+
+});
+
+if(!response.ok){
+
+const erro = await response.text();
+
+console.error(erro);
+
+throw new Error("Erro IA");
+
+}
+
+// ✅ RECEBE RESULTADO
+const data = await response.json();
+
+console.log("RESPOSTA BACKEND:", data);
+
+const resultadoFinal = data.resultado || {
+
+lighting:{
+ledStripsMeters:0,
+fixtureTypes:[],
+lightPoints:0
+},
+
+outletsAndSwitches:{
+totalOutlets:0,
+tugOutlets:0,
+tueOutlets:0,
+switches:0,
+relocations:""
+},
+
+electricalDistribution:{
+circuits:0,
+breakers:0,
+installedLoad:""
+},
+
+observations:data.resposta || "Sem análise"
+
+};
+
+setAnalysisResult(resultadoFinal);
+}catch(e){
+
+console.error(e);
+
+setError("Falha ao analisar PDF");
+
+}finally{
+
+setIsLoading(false);
+
+setProgressMessage("");
+
+}
+
+};   return (
+
+<motion.div>
 
       {!isLoading && !analysisResult && (
         <div className="bg-slate-900 border-2 border-dashed border-slate-800 rounded-3xl p-10 flex flex-col items-center justify-center text-center">
           <UploadCloud className="w-16 h-16 text-slate-700 mb-4" />
           <h3 className="text-xl font-bold text-white mb-2">Upload de Projeto</h3>
           <p className="text-slate-500 mb-6 max-w-sm">Arraste e solte seu arquivo PDF ou clique no botão para iniciar a análise técnica automatizada.</p>
+
           <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="application/pdf" className="hidden" />
           <button onClick={handleUploadClick} className="bg-indigo-600 px-8 py-4 rounded-xl text-white font-bold text-sm shadow-lg active:scale-95 transition-transform">
             Selecionar PDF
@@ -1643,6 +1624,7 @@ const parsedResult = await aiResponse.json();
       {analysisResult && !isLoading && (
         <ReportDisplay initialResult={analysisResult} fileName={fileName || 'projeto.pdf'} onReset={() => { setAnalysisResult(null); setFile(null); setFileName(null); }} />
       )}
+
     </motion.div>
   );
 };
